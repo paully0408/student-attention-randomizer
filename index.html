@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Mini Random Selector — v2.5</title>
+<style>
+  :root{--bg:#0f172a;--panel:#111827;--muted:#1f2937;--text:#e5e7eb;--border:#334155;--accent:#22c55e;--warn:#f59e0b;--bad:#ef4444}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+  .app{max-width:1000px;margin:18px auto;padding:0 12px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:14px}
+  .grid{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .nav{display:flex;gap:8px;margin:8px 0 12px}
+  .tab{padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--panel);cursor:pointer}
+  .tab.active{outline:2px solid var(--accent)}
+  label{opacity:.9}
+  input,button,select,textarea{font:inherit}
+  /* Make text fields readable: black text on white */
+  input[type=text], input[type=number], textarea, select{background:#ffffff;color:#111827;border:1px solid var(--border);border-radius:8px;padding:8px}
+  textarea{width:100%}
+  input[type=number]{width:90px}
+  ::placeholder{color:#6b7280;opacity:1}
+  .btn{background:var(--accent);color:#04110a;border:none;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25);transition:background .18s, filter .18s, transform .04s, color .18s, border-color .18s}
+  .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+  .btn.bad{background:var(--bad);color:#fff}
+  .btn.active{filter:brightness(1.05);outline:2px solid var(--accent)}
+  .btn.ghost.active{background:var(--accent);color:#04110a;border-color:var(--accent)}
+  .btn.flash-accent{background:var(--accent)!important;color:#04110a!important}
+  .btn.flash-warn{background:var(--warn)!important;color:#111!important}
+  .btn.flash-bad{background:var(--bad)!important;color:#fff!important}
+  .btn.pressed{transform:translateY(1px);box-shadow:none}
+  .pill{display:inline-block;padding:3px 8px;border-radius:999px;background:var(--muted);border:1px solid var(--border);font-size:12px}
+  .list{max-height:300px;overflow:auto;background:var(--muted);border:1px solid var(--border);border-radius:8px;padding:8px}
+  .item{display:grid;grid-template-columns:auto auto 1fr auto;gap:8px;align-items:center;padding:5px 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .star{cursor:pointer;user-select:none}
+  .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sel{width:18px;height:18px}
+  /* RUN screen */
+  #bigName{font-weight:900;line-height:1.05;text-align:center;word-break:break-word;font-size:52px;margin:12px 0;min-height:72px}
+  .runner{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:10px;height:10px;border-radius:999px;background:var(--accent);box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:pulse 1.2s infinite}
+  @keyframes pulse{0%{transform:scale(.9)}70%{transform:scale(1);box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{transform:scale(.9);box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+  .hidden{display:none!important}
+  /* Toast */
+  .toast{position:fixed;right:18px;bottom:18px;background:var(--panel);border:1px solid var(--border);padding:10px 14px;border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+  .toast.bad{border-color:var(--bad);color:#fff;background:#991b1b}
+</style>
+</head>
+<body>
+<div class="app">
+  <h2 style="margin:0 0 8px">🎯 Mini Random Selector <span class="pill">Local‑only • Auto‑save</span></h2>
+
+  <div class="nav" role="tablist">
+    <button class="tab active" data-screen="settings" aria-controls="screen-settings" aria-selected="true">Settings & Roster</button>
+    <button class="tab" data-screen="run" aria-controls="screen-run" aria-selected="false">Run</button>
+  </div>
+
+  <!-- SETTINGS & ROSTER SCREEN -->
+  <section id="screen-settings" class="screen">
+    <div class="grid">
+      <section class="card">
+        <h3 style="margin:0 0 8px">Settings</h3>
+        <div class="row"><label>Interval (min)</label><input id="interval" type="number" min="1" value="10">
+          <label><input id="jitterOn" type="checkbox" checked> Jitter</label>
+          <label>±</label><input id="jitter" type="number" min="0" value="2">
+        </div>
+        <div class="row" style="margin-top:6px">
+          <label>Display (sec)</label><input id="dispSec" type="number" min="1" value="8">
+          <label>Repeat penalty window</label><input id="penaltyHrs" type="number" min="1" value="7"> <span class="pill">hours</span>
+        </div>
+        <div id="countdownSettings" style="font-size:12px;opacity:.8;margin-top:6px">Next pick in —</div>
+
+        <h3 style="margin:14px 0 6px">Sound</h3>
+        <div class="row" id="sfxRow">
+          <label><input id="sfxOn" type="checkbox" checked> Sound On</label>
+          <label>Jingle</label>
+          <select id="sfxSelect">
+            <option value="coin">8‑bit Coin</option>
+            <option value="arp">Arpeggio</option>
+            <option value="power">Power‑Up</option>
+          </select>
+          <button class="btn ghost" id="sfxTest" title="Play test jingle">Test</button>
+          <span id="sfxNotice" class="pill" style="display:none">Audio unsupported</span>
+        </div>
+        <p style="opacity:.75;margin:8px 0 0">Tip: Most browsers require a click before sound. Use <b>Test</b> or <b>Start</b> once.</p>
+      </section>
+
+      <section class="card">
+        <h3 style="margin:0 0 8px">Roster</h3>
+        <div class="row" style="align-items:center">
+          <label>Class</label>
+          <select id="classSel">
+            <option value="A">Class 1</option>
+            <option value="B">Class 2</option>
+          </select>
+          <input type="file" id="file" accept=".csv,.txt"/>
+          <button class="btn ghost" id="loadSample">Load Sample (20)</button>
+          <button class="btn bad" id="clearRoster">Clear Roster</button>
+        </div>
+        <textarea id="paste" rows="4" placeholder="Paste names here, one per line…"></textarea>
+        <div class="row" style="margin-top:6px;gap:6px">
+          <button class="btn" id="addNames">Add To Roster</button>
+          <button class="btn ghost" id="selectAll">Select All</button>
+          <button class="btn ghost" id="boostSel">Boost Selected</button>
+          <button class="btn ghost" id="unboostSel">Unboost Selected</button>
+          <button class="btn" id="saveRoster">Save Roster</button>
+          <button class="btn ghost" id="downloadRoster">Download JSON</button>
+          <span id="count" class="pill">0 students</span>
+          <span id="boostCount" class="pill">0 boosted</span>
+        </div>
+        <div class="list" id="rosterList" aria-live="polite"></div>
+      </section>
+    </div>
+  </section>
+
+  <!-- RUN SCREEN -->
+  <section id="screen-run" class="screen hidden">
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="runner"><span class="dot" id="runDot"></span><span id="runStatus">Paused</span></div>
+        <span class="pill" id="activeClassPill">Class 1</span>
+      </div>
+      <div id="bigName">Ready</div>
+      <div class="row" style="justify-content:center">
+        <button class="btn" id="startBtn">Start</button>
+        <button class="btn ghost" id="pauseBtn">Pause</button>
+        <button class="btn ghost" id="pickBtn">Pick Now</button>
+        <button class="btn ghost" id="clearBtn">Clear Name</button>
+      </div>
+      <p style="opacity:.7;font-size:12px;margin-top:8px;text-align:center">Space = Pause/Resume • N = Pick Now</p>
+    </section>
+  </section>
+</div>
+
+<script>
+(function(){
+  // Global error trap for clearer messages
+  window.addEventListener('error', function(ev){
+    try{
+      const msg = (ev && ev.message)||'Unknown script error';
+      const file = (ev && ev.filename)||'';
+      const line = (ev && ev.lineno)||0;
+      const col  = (ev && ev.colno)||0;
+      const t=document.createElement('div'); t.className='toast bad'; t.textContent=`Error: ${msg} ${file}:${line}:${col}`; document.body.appendChild(t); setTimeout(()=>t.remove(), 5000);
+    }catch(_){ }
+  }, true);
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+
+  const LS_STATE = 'mini-selector-v2';
+  const LS_ROSTER_A = 'mini-selector-v2-roster-A';
+  const LS_ROSTER_B = 'mini-selector-v2-roster-B';
+  const LS_ROSTER_OLD = 'mini-selector-v2-roster';
+  const LS_V1 = 'mini-selector-v1';
+
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ } }
+
+  function migrate(old){
+    // v1 -> v2 shape
+    if(old && old.roster && !old.rosters){
+      const rosters = { active:'A', A: Array.isArray(old.roster)? old.roster:[], B: [] };
+      delete old.roster; old.rosters = rosters; return old;
+    }
+    // Add missing rosters field
+    if(old && !old.rosters){ old.rosters = {active:'A', A:[], B:[]}; }
+    return old;
+  }
+
+  function load(){
+    let s = null; const v2 = lsGet(LS_STATE);
+    if(v2){ try{ s = JSON.parse(v2); }catch(e){} }
+    if(!s){
+      const v1 = lsGet(LS_V1); if(v1){ try{ s = JSON.parse(v1); }catch(e){} }
+    }
+    s = migrate(s||{});
+    // If both rosters are empty, try explicit saved rosters (new keys) or old single key
+    const aSaved = lsGet(LS_ROSTER_A), bSaved = lsGet(LS_ROSTER_B), oldSingle = lsGet(LS_ROSTER_OLD);
+    try{
+      if(Array.isArray(s.rosters?.A) && Array.isArray(s.rosters?.B)){
+        if(s.rosters.A.length===0 && aSaved){ s.rosters.A = JSON.parse(aSaved)||[]; }
+        if(s.rosters.B.length===0 && bSaved){ s.rosters.B = JSON.parse(bSaved)||[]; }
+        if(s.rosters.A.length===0 && !aSaved && oldSingle){ s.rosters.A = JSON.parse(oldSingle)||[]; }
+      }
+    }catch(e){}
+    // Defaults
+    s.settings = Object.assign({ interval:10,jitterOn:true,jitter:2,dispSec:8, penaltyHrs:7, sfxOn:true, sfxType:'coin' }, s.settings||{});
+    s.ui = Object.assign({ paused:true,nextAt:null,lastName:'', screen:'settings' }, s.ui||{});
+    if(!s.rosters){ s.rosters = {active:'A', A:[], B:[]}; }
+    if(!s.logs) s.logs = [];
+    return s;
+  }
+
+  const state = load();
+  function save(){ lsSet(LS_STATE, JSON.stringify(state)); }
+
+  // Active roster helpers
+  function roster(){ return state.rosters[state.rosters.active] || []; }
+
+  // Audio (fixed volume, no slider)
+  const HAS_AUDIO = !!(window.AudioContext || window.webkitAudioContext);
+  const audio = { ctx:null, master:null };
+  const MASTER_VOL = 0.6; // fixed volume
+  function ensureAudio(){
+    if(!HAS_AUDIO) return false;
+    if(!audio.ctx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      try{
+        audio.ctx = new AC();
+        audio.master = audio.ctx.createGain();
+        audio.master.gain.value = MASTER_VOL; // fixed
+        audio.master.connect(audio.ctx.destination);
+      }catch(e){ state.settings.sfxOn=false; updateSoundUI(); return false; }
+    }
+    if(audio.ctx && audio.ctx.state==='suspended') { audio.ctx.resume().catch(()=>{}); }
+    return !!audio.ctx;
+  }
+  function tone(freq, start, dur, type='square', vol=1.0){
+    if(!ensureAudio()) return;
+    const t0 = audio.ctx.currentTime + start;
+    const osc = audio.ctx.createOscillator();
+    const g = audio.ctx.createGain();
+    try{
+      osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(audio.master);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+    }catch(_){ }
+  }
+  function playJingle(kind){
+    if(!state.settings.sfxOn) return;
+    if(!ensureAudio()){ toast('Audio not supported here'); return; }
+    if(kind==='arp'){
+      tone(440, 0.00, 0.12, 'square', 0.9);
+      tone(660, 0.12, 0.12, 'square', 0.9);
+      tone(880, 0.24, 0.14, 'square', 1.0);
+    } else if(kind==='power'){
+      tone(520, 0.00, 0.12, 'square', 0.8);
+      tone(740, 0.10, 0.14, 'square', 0.9);
+      tone(980, 0.22, 0.18, 'square', 1.0);
+    } else {
+      // coin
+      tone(800, 0.00, 0.08, 'square', 0.9);
+      tone(1200,0.08, 0.10, 'square', 1.0);
+    }
+  }
+  function updateSoundUI(){
+    const notice = $('#sfxNotice');
+    const disabled = !HAS_AUDIO;
+    if(disabled){
+      if(notice) notice.style.display='inline-block';
+      const ids=['sfxOn','sfxSelect','sfxTest']; ids.forEach(id=>{ const el=$('#'+id); if(el){ el.disabled=true; el.title='Audio not supported in this environment'; }});
+    }
+  }
+
+  // Toast
+  function toast(msg, bad=false){ const t=document.createElement('div'); t.className='toast'+(bad?' bad':''); t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), bad?4000:1800); }
+
+  // Tabs
+  $$('.tab').forEach(btn=> btn.addEventListener('click', ()=>{
+    $$('.tab').forEach(b=> b.classList.toggle('active', b===btn));
+    const target = btn.dataset.screen;
+    $$('.screen').forEach(s=> s.classList.add('hidden'));
+    const pane = $('#screen-'+target); if(pane) pane.classList.remove('hidden');
+    if(target==='run') updateRunStatus();
+  }));
+
+  // Roster render
+  function renderRoster(){
+    const list = roster();
+    const countEl=$('#count'), boostEl=$('#boostCount'), box=$('#rosterList');
+    if(countEl) countEl.textContent = `${list.length} students (${state.rosters.active==='A'?'Class 1':'Class 2'})`;
+    if(boostEl) boostEl.textContent = `${list.filter(s=>s.boost).length} boosted`;
+    if(!box) return;
+    box.innerHTML='';
+    list.forEach((s,i)=>{
+      const row = document.createElement('div'); row.className='item';
+      const sel = document.createElement('input'); sel.type='checkbox'; sel.className='sel'; sel.dataset.idx=i;
+      const star = document.createElement('div'); star.className='star'; star.textContent = s.boost? '⭐':'☆'; star.title='Toggle motivation boost';
+      star.addEventListener('click', ()=>{ s.boost=!s.boost; star.textContent = s.boost? '⭐':'☆'; updateCountsOnly(); save(); });
+      const name = document.createElement('div'); name.className='name'; name.textContent = `${i+1}. ${s.name}`;
+      const del = document.createElement('button'); del.className='btn bad'; del.textContent='×'; del.title='Remove';
+      del.addEventListener('click', ()=>{ list.splice(i,1); renderRoster(); save(); });
+      row.appendChild(sel); row.appendChild(star); row.appendChild(name); row.appendChild(del); box.appendChild(row);
+    });
+    updateCountsOnly(); save();
+  }
+  function updateCountsOnly(){ const list = roster(); const c=$('#count'), b=$('#boostCount'); if(c) c.textContent = `${list.length} students (${state.rosters.active==='A'?'Class 1':'Class 2'})`; if(b) b.textContent = `${list.filter(s=>s.boost).length} boosted`; }
+
+  // Helpers
+  function cleanNames(text){
+    return String(text||'')
+      .split(/\r?\n|,/)
+      .map(s=>String(s).replace(/\s+/g,' ').trim())
+      .filter(Boolean)
+      .map(s=> s.toLowerCase().replace(/(^|\s)[a-z]/g, m=>m.toUpperCase()));
+  }
+  function now(){ return Date.now(); }
+  const fmt = ms=>{ const s=Math.max(0,Math.round(ms/1000)); const m=Math.floor(s/60), r=s%60; return `${m}:${r.toString().padStart(2,'0')}`; };
+
+  // Weighted pick
+  function weightedPick(){
+    const list = roster();
+    if(list.length===0) return null;
+    const penaltyMs = Math.max(1, +state.settings.penaltyHrs)*3600*1000;
+    const penaltyMult = 0.3;
+    const boostMult = 2.0;
+    const t = now();
+    const weights = list.map(s=>{
+      let w = 1;
+      if(s.boost) w *= boostMult;
+      if(s.lastTs && (t - s.lastTs) < penaltyMs) w *= penaltyMult;
+      return w;
+    });
+    const sum = weights.reduce((a,b)=>a+b,0) || 1;
+    let r = Math.random()*sum, acc=0;
+    for(let i=0;i<weights.length;i++){ acc+=weights[i]; if(r<=acc) return list[i]; }
+    return list[list.length-1];
+  }
+
+  function showName(name){ const el=$('#bigName'); if(el) el.textContent = name || ''; state.ui.lastName=name; save(); }
+  function clearName(){ showName(''); }
+
+  // Control visuals
+  function updateRunStatus(){
+    const running = !state.ui.paused;
+    const st=$('#startBtn'), pa=$('#pauseBtn'), dot=$('#runDot'), rs=$('#runStatus'), pill=$('#activeClassPill');
+    if(rs) rs.textContent = running? 'Running':'Paused';
+    if(dot) dot.style.opacity = running? 1:.5;
+    if(st) st.classList.toggle('active', running);
+    if(pa) pa.classList.toggle('active', !running);
+    if(pill) pill.textContent = state.rosters.active==='A' ? 'Class 1' : 'Class 2';
+  }
+  function flash(btn, theme){ if(!btn) return; btn.classList.add('pressed'); if(theme) btn.classList.add(theme); setTimeout(()=>{ btn.classList.remove('pressed'); if(theme) btn.classList.remove(theme); }, 200); }
+
+  // Timer
+  let timer=null, dispTimer=null;
+  function scheduleNext(){
+    clearTimeout(timer); timer=null;
+    if(state.ui.paused) return;
+    const base = Math.max(1, +state.settings.interval)*60000;
+    let jitter = 0;
+    if(state.settings.jitterOn){ const j = Math.max(0, +state.settings.jitter)*60000; jitter = (Math.random()*j) * (Math.random()<.5?-1:1); }
+    const delay = Math.max(1000, base + jitter);
+    state.ui.nextAt = now()+delay; save();
+    timer = setTimeout(doPick, delay);
+  }
+  function doPick(){
+    const s = weightedPick();
+    if(!s){ showName('Add students to start'); scheduleNext(); return; }
+    showName(s.name);
+    s.lastTs = now();
+    state.logs.push({ts:new Date().toISOString(), name:s.name, cls:state.rosters.active});
+    save();
+    if(state.settings.sfxOn) playJingle(state.settings.sfxType);
+    clearTimeout(dispTimer); dispTimer=null;
+    const dur = Math.max(1, +state.settings.dispSec)*1000;
+    dispTimer = setTimeout(clearName, dur);
+    scheduleNext();
+  }
+
+  // Countdown (only Settings)
+  setInterval(()=>{
+    const el=$('#countdownSettings');
+    if(!el) return;
+    if(state.ui.paused || !state.ui.nextAt){ el.textContent='Next pick in —'; return; }
+    const rem = Math.max(0, state.ui.nextAt - now());
+    el.textContent = 'Next pick in ' + fmt(rem);
+  }, 500);
+
+  // Run controls
+  const startBtn=$('#startBtn'), pauseBtn=$('#pauseBtn'), pickBtn=$('#pickBtn'), clearBtn=$('#clearBtn');
+  if(startBtn) startBtn.addEventListener('click', (e)=>{ state.ui.paused=false; updateRunStatus(); save(); scheduleNext(); flash(e.currentTarget,'flash-accent'); ensureAudio(); });
+  if(pauseBtn) pauseBtn.addEventListener('click', (e)=>{ state.ui.paused=true; updateRunStatus(); save(); clearTimeout(timer); timer=null; flash(e.currentTarget,'flash-warn'); });
+  if(pickBtn) pickBtn.addEventListener('click', (e)=>{ doPick(); flash(e.currentTarget,'flash-accent'); ensureAudio(); });
+  if(clearBtn) clearBtn.addEventListener('click', (e)=>{ clearName(); flash(e.currentTarget,'flash-bad'); });
+
+  // Settings change
+  const intervalEl=$('#interval'), jitterOnEl=$('#jitterOn'), jitterEl=$('#jitter'), dispSecEl=$('#dispSec'), penaltyEl=$('#penaltyHrs');
+  if(intervalEl) intervalEl.addEventListener('input', e=>{ state.settings.interval=+e.target.value||10; save(); });
+  if(jitterOnEl) jitterOnEl.addEventListener('change', e=>{ state.settings.jitterOn=e.target.checked; save(); });
+  if(jitterEl) jitterEl.addEventListener('input', e=>{ state.settings.jitter=+e.target.value||0; save(); });
+  if(dispSecEl) dispSecEl.addEventListener('input', e=>{ state.settings.dispSec=+e.target.value||8; save(); });
+  if(penaltyEl) penaltyEl.addEventListener('input', e=>{ state.settings.penaltyHrs=+e.target.value||7; save(); });
+
+  // Sound controls
+  const sfxOnEl=$('#sfxOn'), sfxSelEl=$('#sfxSelect'), sfxTestEl=$('#sfxTest');
+  if(sfxOnEl) sfxOnEl.addEventListener('change', e=>{ state.settings.sfxOn = e.target.checked; save(); if(state.settings.sfxOn) ensureAudio(); });
+  if(sfxSelEl) sfxSelEl.addEventListener('change', e=>{ state.settings.sfxType = e.target.value; save(); });
+  if(sfxTestEl) sfxTestEl.addEventListener('click', ()=>{ ensureAudio(); playJingle(state.settings.sfxType); });
+
+  // Roster actions (active class only)
+  const classSel=$('#classSel');
+  if(classSel){ classSel.value = state.rosters.active; classSel.addEventListener('change', ()=>{ state.rosters.active = classSel.value; save(); renderRoster(); updateRunStatus(); }); }
+
+  const addBtn=$('#addNames'), clearRosterBtn=$('#clearRoster'), sampleBtn=$('#loadSample'), fileEl=$('#file');
+  if(addBtn) addBtn.addEventListener('click', ()=>{
+    const names = cleanNames($('#paste')?.value);
+    const list = roster(); const byName = new Map(list.map(s=>[s.name,s]));
+    names.forEach(n=>{ if(!byName.has(n)) list.push({name:n, boost:false, lastTs:null}); });
+    const paste=$('#paste'); if(paste) paste.value='';
+    renderRoster(); save(); toast('Added to roster');
+  });
+  if(clearRosterBtn) clearRosterBtn.addEventListener('click', ()=>{ if(confirm('Clear roster?')){ const list = roster(); list.splice(0, list.length); renderRoster(); save(); toast('Roster cleared'); }});
+  if(sampleBtn) sampleBtn.addEventListener('click', ()=>{
+    const sample = `Aiden Brooks\nMaya Chen\nJackson Lee\nSofia Ramirez\nEthan Patel\nOlivia Martin\nNoah Thompson\nHarper Johnson\nLucas Nguyen\nAvery Davis\nElijah Robinson\nGrace Kim\nMason White\nChloe Adams\nBenjamin Carter\nLily Hernandez\nSebastian Clark\nAria Lewis\nHenry Walker\nZoe Parker`;
+    const names = cleanNames(sample);
+    const list = roster(); const byName = new Map(list.map(s=>[s.name,s]));
+    names.forEach(n=>{ if(!byName.has(n)) list.push({name:n, boost:false, lastTs:null}); });
+    renderRoster(); save(); toast('Loaded 20 names');
+  });
+  if(fileEl) fileEl.addEventListener('change', e=>{
+    const f=e.target.files && e.target.files[0]; if(!f) return; const r=new FileReader();
+    r.onload = ev=>{ const names = cleanNames(ev.target.result||''); const list = roster(); const byName=new Map(list.map(s=>[s.name,s])); names.forEach(n=>{ if(!byName.has(n)) list.push({name:n, boost:false, lastTs:null}); }); renderRoster(); save(); toast('Imported names'); };
+    r.readAsText(f);
+  });
+
+  // Save/Download for active class
+  const saveRosterBtn=$('#saveRoster'), dlBtn=$('#downloadRoster');
+  if(saveRosterBtn) saveRosterBtn.addEventListener('click', ()=>{ const key = state.rosters.active==='A'? LS_ROSTER_A : LS_ROSTER_B; lsSet(key, JSON.stringify(roster())); toast('Roster saved for '+(state.rosters.active==='A'?'Class 1':'Class 2')); });
+  if(dlBtn) dlBtn.addEventListener('click', ()=>{ try{ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(roster(),null,2)], {type:'application/json'})); a.download = (state.rosters.active==='A'?'roster-class1.json':'roster-class2.json'); a.click(); URL.revokeObjectURL(a.href); }catch(e){ toast('Download failed', true); } });
+
+  // Bulk selection utilities (active class)
+  function selectedIdxs(){ return $$('#rosterList .sel:checked').map(cb=> +cb.dataset.idx); }
+  const selectAllBtn=$('#selectAll'), boostSelBtn=$('#boostSel'), unboostSelBtn=$('#unboostSel');
+  if(selectAllBtn) selectAllBtn.addEventListener('click', ()=>{ const boxes=$$('#rosterList .sel'); const allOn = boxes.length>0 && boxes.every(b=>b.checked); boxes.forEach(b=> b.checked = !allOn); });
+  if(boostSelBtn) boostSelBtn.addEventListener('click', ()=>{ const list=roster(); selectedIdxs().forEach(i=> list[i].boost=true); renderRoster(); save(); toast('Boosted selected'); });
+  if(unboostSelBtn) unboostSelBtn.addEventListener('click', ()=>{ const list=roster(); selectedIdxs().forEach(i=> list[i].boost=false); renderRoster(); save(); toast('Unboosted selected'); });
+
+  // Keyboard shortcuts (Run)
+  window.addEventListener('keydown', (e)=>{
+    const tag=(document.activeElement && document.activeElement.tagName)||''; if(['INPUT','TEXTAREA','SELECT'].includes(tag)) return;
+    if(e.key===' '){ e.preventDefault(); const btn = state.ui.paused? $('#startBtn') : $('#pauseBtn'); btn && btn.click(); }
+    if((e.key||'').toLowerCase()==='n'){ e.preventDefault(); const btn=$('#pickBtn'); btn && btn.click(); }
+  });
+
+  // Init UI
+  const interval=$('#interval'), jitterOn=$('#jitterOn'), jitter=$('#jitter'), dispSec=$('#dispSec'), penalty=$('#penaltyHrs');
+  if(interval) interval.value = state.settings.interval;
+  if(jitterOn) jitterOn.checked = !!state.settings.jitterOn;
+  if(jitter) jitter.value = state.settings.jitter;
+  if(dispSec) dispSec.value = state.settings.dispSec;
+  if(penalty) penalty.value = state.settings.penaltyHrs;
+  if($('#classSel')) $('#classSel').value = state.rosters.active;
+
+  updateSoundUI();
+  renderRoster();
+  updateRunStatus();
+})();
+</script>
+</body>
+</html>
